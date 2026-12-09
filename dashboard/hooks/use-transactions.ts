@@ -6,7 +6,7 @@ import { transactionService } from '@/lib/transaction-service';
 import type { TransactionEvent, NetworkCursorResult } from '@/lib/transaction-service';
 import { useWallet } from './use-wallet';
 import { useProtocol } from './use-protocol';
-import { DEFAULT_PROTOCOL } from '@/lib/config';
+import { DEFAULT_PROTOCOL, NETWORKS, PROTOCOLS } from '@/lib/config';
 import type { Protocol } from '@/lib/config';
 
 // Cache transactions in localStorage
@@ -133,6 +133,7 @@ export function useTransactions() {
     const [transactions, setTransactions] = useState<TransactionEvent[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [scanWarning, setScanWarning] = useState<string | null>(null);
     const [hasFetched, setHasFetched] = useState(false);
 
     // Progressive fetch state
@@ -198,6 +199,7 @@ export function useTransactions() {
         setTransactions([]);
         setHasFetched(false);
         setError(null);
+        setScanWarning(null);
         setLoading(false);
         setCurrentPage(1);
         setTimestampsFetched(false);
@@ -392,6 +394,7 @@ export function useTransactions() {
         try {
             setLoading(true);
             setError(null);
+            setScanWarning(null);
             setIsAllTransactionsFetched(false);
             setNetworkCursors({});
             if (!isDevelopment && !requestAddresses) throw new Error('Connect a wallet or add a merchant address to fetch transactions');
@@ -430,8 +433,20 @@ export function useTransactions() {
                 newCursors[key] = res.cursor;
             }
             setNetworkCursors(newCursors);
-            const allScanned = Object.values(cursors).every(c => c.cursor === '0');
+            const allScanned = Object.values(cursors).every(c => !c.hasMore);
             setIsAllTransactionsFetched(allScanned);
+
+            const failedNetworks = Object.entries(cursors)
+                .filter(([, result]) => result.failed)
+                .map(([key]) => {
+                    const deployment = PROTOCOLS[requestProtocol].deployments.find(d => d.key === key);
+                    return deployment ? NETWORKS[deployment.networkKey].name : key;
+                });
+            setScanWarning(
+                failedNetworks.length > 0
+                    ? `Could not scan ${failedNetworks.join(', ')}. Results may be incomplete; try again.`
+                    : null
+            );
 
             setTimestampsFetched(false);
             persistToCache(currentEvents, requestCacheKey, allScanned, newCursors);
@@ -451,6 +466,7 @@ export function useTransactions() {
         try {
             setLoadingMore(true);
             setError(null);
+            setScanWarning(null);
 
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
@@ -485,8 +501,20 @@ export function useTransactions() {
                 newCursors[key] = res.cursor;
             }
             setNetworkCursors(newCursors);
-            const allScanned = Object.values(cursors).every(c => c.cursor === '0');
+            const allScanned = Object.values(cursors).every(c => !c.hasMore);
             setIsAllTransactionsFetched(allScanned);
+
+            const failedNetworks = Object.entries(cursors)
+                .filter(([, result]) => result.failed)
+                .map(([key]) => {
+                    const deployment = PROTOCOLS[requestProtocol].deployments.find(d => d.key === key);
+                    return deployment ? NETWORKS[deployment.networkKey].name : key;
+                });
+            setScanWarning(
+                failedNetworks.length > 0
+                    ? `Could not scan ${failedNetworks.join(', ')}. Results may be incomplete; try again.`
+                    : null
+            );
 
             setTimestampsFetched(false);
 
@@ -507,6 +535,7 @@ export function useTransactions() {
         localStorage.removeItem(cacheKey);
         setTransactions([]);
         setHasFetched(false);
+        setScanWarning(null);
         setIsAllTransactionsFetched(false);
         setNetworkCursors({});
         setCurrentPage(1);
@@ -519,6 +548,7 @@ export function useTransactions() {
         paginatedTransactions,
         loading,
         error,
+        scanWarning,
         hasFetched,
         isAllTransactionsFetched,
         loadingMore,

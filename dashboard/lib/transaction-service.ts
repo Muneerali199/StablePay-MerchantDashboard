@@ -20,6 +20,7 @@ export interface TransactionEvent {
 export interface NetworkCursorResult {
     cursor: string;   // block number as string; '0' means fully scanned
     hasMore: boolean;
+    failed?: boolean; // set when the network scan errored before completing
 }
 
 const etcMainnet = defineChain({
@@ -33,7 +34,7 @@ const etcMainnet = defineChain({
     },
     rpcUrls: {
         default: {
-            http: ['https://etc.rivet.link'],
+            http: ['https://etc.etcdesktop.com'],
         },
     },
     blockExplorers: {
@@ -224,7 +225,7 @@ export class TransactionService {
 
         if (!client) {
             console.error(`No RPC client configured for ${deployment.networkKey}`);
-            return { cursor: '0', hasMore: false };
+            return { cursor: '', hasMore: true, failed: true };
         }
 
         try {
@@ -268,10 +269,15 @@ export class TransactionService {
         } catch (err) {
             // If aborted mid-RPC-call, return cursor so "Fetch More" can resume
             if (options?.signal?.aborted) {
-                return { cursor: toBlock.toString(), hasMore: true };
+                return { cursor: toBlock > BigInt(0) ? toBlock.toString() : '', hasMore: true };
             }
             console.error(`Error fetching ${protocol} events from ${deployment.key}:`, err);
-            return { cursor: toBlock.toString(), hasMore: true };
+            // A failed scan must not look like a completed one ('0' means fully scanned).
+            return {
+                cursor: toBlock > BigInt(0) ? toBlock.toString() : '',
+                hasMore: true,
+                failed: true,
+            };
         }
     }
 

@@ -103,6 +103,7 @@ export default function TransactionsPage() {
     paginatedTransactions,
     loading,
     error,
+    scanWarning,
     hasFetched,
     fetchTransactions,
     clearCache,
@@ -384,6 +385,12 @@ export default function TransactionsPage() {
               </div>
             )}
           </div>
+
+          {scanWarning && (
+            <div className="px-6 py-3 text-sm text-amber-400 bg-amber-500/10 border-b border-amber-500/20">
+              {scanWarning}
+            </div>
+          )}
 
           <div className="overflow-x-auto flex-1">
             <table className="w-full min-w-full h-full">
